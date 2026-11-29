@@ -15,7 +15,7 @@
 #include <limits>
 #include <string>
 
-#include <aap/unstable/logging.h>
+#include <aap/core/local_logging.h>
 #include <aap/android-audio-plugin.h>
 #include <aap/ext/midi.h>
 #include <aap/ext/parameters.h>

@@ -9,7 +9,7 @@
 
 #include <lilv/lilv.h>
 
-#include <aap/unstable/logging.h>
+#include <aap/core/local_logging.h>
 #include <aap/android-audio-plugin.h>
 #include <aap/ext/presets.h>
 #include <aap/ext/state.h>
