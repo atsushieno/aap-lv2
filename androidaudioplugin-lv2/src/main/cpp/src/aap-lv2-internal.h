@@ -13,6 +13,7 @@
 #include <vector>
 #include <map>
 #include <limits>
+#include <optional>
 #include <string>
 
 #include <aap/core/local_logging.h>
@@ -38,6 +39,7 @@
 #include <lv2/atom/forge.h>
 #include <lv2/urid/urid.h>
 #include <lv2/midi/midi.h>
+#include <lv2/time/time.h>
 #include <lv2/patch/patch.h>
 #include <lv2/worker/worker.h>
 #include <lv2/log/log.h>
@@ -90,6 +92,7 @@ public:
         default_uri_node = lilv_new_uri(world, LV2_CORE__default);
         atom_port_uri_node = lilv_new_uri(world, LV2_ATOM__AtomPort);
         midi_event_uri_node = lilv_new_uri(world, LV2_MIDI__MidiEvent);
+        time_position_uri_node = lilv_new_uri(world, LV2_TIME__Position);
         patch_message_uri_node = lilv_new_uri(world, LV2_PATCH__Message);
         work_interface_uri_node = lilv_new_uri(world, LV2_WORKER__interface);
         resize_port_minimum_size_node = lilv_new_uri(world, LV2_RESIZE_PORT__minimumSize);
@@ -110,6 +113,7 @@ public:
         lilv_node_free(input_port_uri_node);
         lilv_node_free(output_port_uri_node);
         lilv_node_free(midi_event_uri_node);
+        lilv_node_free(time_position_uri_node);
         lilv_node_free(patch_message_uri_node);
         lilv_node_free(work_interface_uri_node);
         lilv_node_free(resize_port_minimum_size_node);
@@ -125,7 +129,7 @@ public:
             *default_uri_node,
             *toggled_uri_node, *integer_uri_node,
             *discrete_cv_uri_node,
-            *midi_event_uri_node, *patch_message_uri_node,
+            *midi_event_uri_node, *time_position_uri_node, *patch_message_uri_node,
             *resize_port_minimum_size_node, *presets_preset_node,
             *work_interface_uri_node, *rdfs_label_node, *free_wheeling_uri_node,
             *latency_uri_node, *reports_latency_uri_node;
@@ -185,6 +189,10 @@ struct AAPLV2URIDs {
             urid_atom_sequence_type{0},
             urid_midi_event_type{0},
             urid_time_frame{0},
+            urid_time_position{0},
+            urid_time_beats_per_minute{0},
+            urid_time_beats_per_bar{0},
+            urid_time_beat_unit{0},
             urid_atom_float_type{0},
             urid_patch_set{0},
             urid_patch_property{0};
@@ -199,6 +207,7 @@ public:
     std::map<uint32_t, int32_t> lv2_index_to_port{};
     std::map<int32_t, int32_t> ump_group_to_atom_in_port{};
     std::map<int32_t, int32_t> atom_out_port_to_ump_group{};
+    std::vector<int32_t> lv2_time_input_ports{};
     int32_t lv2_patch_in_port{-1};
     int32_t lv2_patch_out_port{-1};
 };
@@ -315,9 +324,11 @@ public:
     // Releases what allocatePortBuffers() allocated, so that it can run again when the plugin is
     // prepared again (e.g. with another bus layout or buffer size).
     void releasePortBuffers() {
-        for (auto p : midi_atom_inputs)
+        for (auto p : atom_inputs)
             free(p.second);
-        midi_atom_inputs.clear();
+        atom_inputs.clear();
+        atom_forges_in.clear();
+        atom_input_frames.clear();
         for (auto p : midi_atom_outputs)
             free(p.second);
         midi_atom_outputs.clear();
@@ -419,11 +430,15 @@ public:
     std::map<int32_t, void *> explicitly_allocated_port_buffers{};
     int32_t atom_buffer_size = 0x1000;
     // They receive the Atom events that were translated from AAP MIDI2 inputs.
-    std::map<int32_t, LV2_Atom_Sequence *> midi_atom_inputs{};
+    std::map<int32_t, LV2_Atom_Sequence *> atom_inputs{};
     // Their outputs have to be translated to AAP MIDI2 outputs.
     std::map<int32_t, LV2_Atom_Sequence *> midi_atom_outputs{};
 
-    std::map<int32_t, LV2_Atom_Forge> midi_forges_in{};
+    std::map<int32_t, LV2_Atom_Forge> atom_forges_in{};
+    std::map<int32_t, LV2_Atom_Forge_Frame> atom_input_frames{};
+    std::optional<float> host_tempo;
+    int32_t host_meter_numerator{0};
+    int32_t host_meter_denominator{0};
     std::map<int32_t, LV2_Atom_Forge> midi_forges_out{};
     LV2_Atom_Forge patch_forge_in{};
     LV2_Atom_Forge patch_forge_out{};

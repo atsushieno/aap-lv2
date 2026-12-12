@@ -627,6 +627,10 @@ AndroidAudioPlugin *aap_lv2_plugin_new(
         ctx->urids.urid_atom_sequence_type = map->map(map->handle, LV2_ATOM__Sequence);
         ctx->urids.urid_midi_event_type = map->map(map->handle, LV2_MIDI__MidiEvent);
         ctx->urids.urid_time_frame = map->map(map->handle, LV2_ATOM__frameTime);
+        ctx->urids.urid_time_position = map->map(map->handle, LV2_TIME__Position);
+        ctx->urids.urid_time_beats_per_minute = map->map(map->handle, LV2_TIME__beatsPerMinute);
+        ctx->urids.urid_time_beats_per_bar = map->map(map->handle, LV2_TIME__beatsPerBar);
+        ctx->urids.urid_time_beat_unit = map->map(map->handle, LV2_TIME__beatUnit);
         ctx->urids.urid_atom_float_type = map->map(map->handle, LV2_ATOM__Float);
         ctx->urids.urid_atom_int_type = map->map(map->handle, LV2_ATOM__Int);
         ctx->urids.urid_atom_long_type = map->map(map->handle, LV2_ATOM__Long);

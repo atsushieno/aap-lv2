@@ -38,11 +38,11 @@ static size_t getAtomPortBufferSize(AAPLV2PluginContext* ctx, int32_t port) {
     return ctx->atom_buffer_size;
 }
 
-void resetMidiAtomBuffers(AAPLV2PluginContext* ctx, aap_buffer_t* buffer, std::map<int32_t, LV2_Atom_Sequence*> &map, bool isInput) {
+void resetEventAtomBuffers(AAPLV2PluginContext* ctx, aap_buffer_t* buffer, std::map<int32_t, LV2_Atom_Sequence*> &map, bool isInput) {
     for (auto p : map) {
         lv2_atom_sequence_clear(p.second);
         auto bufferSize = getAtomPortBufferSize(ctx, p.first);
-        auto *forge = isInput ? &ctx->midi_forges_in[p.first] : &ctx->midi_forges_out[p.first];
+        auto *forge = isInput ? &ctx->atom_forges_in[p.first] : &ctx->midi_forges_out[p.first];
         lv2_atom_forge_set_buffer(forge, (uint8_t *) p.second, bufferSize);
         if (isInput)
             continue;
@@ -171,11 +171,21 @@ void allocatePortBuffers(AndroidAudioPlugin *plugin, aap_buffer_t *buffer) {
 
             // (2) ^
             if (IS_INPUT_PORT(ctx, lilvPlugin, lilvPort)) {
-                if (lilv_port_supports_event(lilvPlugin, lilvPort,
-                                             ctx->statics->midi_event_uri_node)) {
+                const bool supportsMidi = lilv_port_supports_event(
+                        lilvPlugin, lilvPort, ctx->statics->midi_event_uri_node);
+                const bool supportsTime = lilv_port_supports_event(
+                        lilvPlugin, lilvPort, ctx->statics->time_position_uri_node);
+                if (supportsMidi)
                     ctx->mappings.ump_group_to_atom_in_port[numLV2MidiInPorts++] = i;
-                    ctx->midi_atom_inputs[i] = static_cast<LV2_Atom_Sequence *>(calloc(
-                            bufferSize, 1));
+                if (supportsTime) {
+                    ctx->mappings.lv2_time_input_ports.push_back(i);
+                    bufferSize = std::max(bufferSize, static_cast<size_t>(ctx->atom_buffer_size));
+                    ctx->explicit_port_buffer_sizes[i] = bufferSize;
+                }
+                if (supportsMidi || supportsTime) {
+                    ctx->atom_inputs[i] = static_cast<LV2_Atom_Sequence *>(calloc(bufferSize, 1));
+                    lv2_atom_forge_init(&ctx->atom_forges_in[i], &ctx->features.urid_map_feature_data);
+                    ctx->atom_input_frames.try_emplace(i);
                 } else {
                     // it may be unused in AAP, but we have to allocate a buffer for such an Atom port anyways.
                     ctx->explicitly_allocated_port_buffers[i] = calloc(bufferSize, 1);
@@ -223,8 +233,6 @@ void clearBufferForRun(AAPLV2PluginContext* ctx, aap_buffer_t *buffer) {
     uint32_t numLV2Ports = lilv_plugin_get_num_ports(lilvPlugin);
 
     auto uridMap = &ctx->features.urid_map_feature_data;
-    for (auto p : ctx->midi_atom_inputs)
-        lv2_atom_forge_init(&ctx->midi_forges_in[p.first], uridMap);
     for (auto p : ctx->midi_atom_outputs)
         lv2_atom_forge_init(&ctx->midi_forges_out[p.first], uridMap);
     lv2_atom_forge_init(&ctx->patch_forge_in, uridMap);
@@ -237,8 +245,8 @@ void clearBufferForRun(AAPLV2PluginContext* ctx, aap_buffer_t *buffer) {
                 lilv_instance_connect_port(instance, p, epbIter->second);
                 continue;
             }
-            auto midiInIter = ctx->midi_atom_inputs.find(p);
-            if (midiInIter != ctx->midi_atom_inputs.end()) {
+            auto midiInIter = ctx->atom_inputs.find(p);
+            if (midiInIter != ctx->atom_inputs.end()) {
                 lilv_instance_connect_port(instance, p, midiInIter->second);
                 continue;
             }
@@ -266,8 +274,8 @@ void clearBufferForRun(AAPLV2PluginContext* ctx, aap_buffer_t *buffer) {
     }
 
     // Clean up Atom output sequences.
-    resetMidiAtomBuffers(ctx, buffer, ctx->midi_atom_inputs, true);
-    resetMidiAtomBuffers(ctx, buffer, ctx->midi_atom_outputs, false);
+    resetEventAtomBuffers(ctx, buffer, ctx->atom_inputs, true);
+    resetEventAtomBuffers(ctx, buffer, ctx->midi_atom_outputs, false);
     resetPatchAtomBuffer(ctx, buffer, ctx->mappings.lv2_patch_in_port);
     resetPatchAtomBuffer(ctx, buffer, ctx->mappings.lv2_patch_out_port);
 }
@@ -316,20 +324,82 @@ bool readMidi2Parameter(uint8_t *group, uint8_t* channel, uint8_t* key, uint8_t*
                                        *raw, *(raw + 1), *(raw + 2), *(raw + 3));
 }
 
+static void writeTimePosition(AAPLV2PluginContext* ctx, const cmidi2_ump* ump, int64_t frameTime) {
+    if (ctx->mappings.lv2_time_input_ports.empty() ||
+        cmidi2_ump_get_status_byte(ump) != 0x10 || // Complete Flex Data packet addressed to the group.
+        cmidi2_ump_get_byte_at(ump, 2) != CMIDI2_FLEX_DATA_BANK_SETUP_AND_PERFORMANCE)
+        return;
+
+    switch (cmidi2_ump_get_byte_at(ump, 3)) {
+        case CMIDI2_FLEX_DATA_STATUS_SET_TEMPO: {
+            const auto duration = cmidi2_ump_get_32_to_64(ump); // 10 ns per quarter note.
+            if (duration == 0)
+                return;
+            ctx->host_tempo = static_cast<float>(6'000'000'000.0 / duration);
+            break;
+        }
+        case CMIDI2_FLEX_DATA_STATUS_SET_TIME_SIGNATURE: {
+            const auto numerator = cmidi2_ump_get_byte_at(ump, 4);
+            const auto denominatorPower = cmidi2_ump_get_byte_at(ump, 5);
+            if (numerator == 0 || denominatorPower >= std::numeric_limits<int32_t>::digits)
+                return;
+            ctx->host_meter_numerator = numerator;
+            ctx->host_meter_denominator = int32_t{1} << denominatorPower;
+            break;
+        }
+        default:
+            return;
+    }
+
+    // Include all known values so a plugin can replace its entire position on each update.
+    const bool hasTimeSignature = ctx->host_meter_denominator != 0;
+    const auto propertyCount = (ctx->host_tempo ? 1u : 0u) + (hasTimeSignature ? 2u : 0u);
+    const auto propertySize = sizeof(LV2_Atom_Property_Body) + lv2_atom_pad_size(sizeof(uint32_t));
+    const auto eventSize = sizeof(int64_t) + sizeof(LV2_Atom_Object) + propertyCount * propertySize;
+    for (auto port : ctx->mappings.lv2_time_input_ports) {
+        auto& forge = ctx->atom_forges_in[port];
+        if (!forge.stack || eventSize > forge.size - forge.offset)
+            continue;
+
+        LV2_Atom_Forge_Frame object;
+        lv2_atom_forge_frame_time(&forge, frameTime);
+        lv2_atom_forge_object(&forge, &object, 0, ctx->urids.urid_time_position);
+        if (ctx->host_tempo) {
+            lv2_atom_forge_key(&forge, ctx->urids.urid_time_beats_per_minute);
+            lv2_atom_forge_float(&forge, *ctx->host_tempo);
+        }
+        if (hasTimeSignature) {
+            lv2_atom_forge_key(&forge, ctx->urids.urid_time_beats_per_bar);
+            lv2_atom_forge_float(&forge, static_cast<float>(ctx->host_meter_numerator));
+            lv2_atom_forge_key(&forge, ctx->urids.urid_time_beat_unit);
+            lv2_atom_forge_int(&forge, ctx->host_meter_denominator);
+        }
+        lv2_atom_forge_pop(&forge, &object);
+    }
+}
+
 // Only events in [chunkStart, chunkStart + chunkLength) of the whole frameCount block are written, relative to chunkStart.
 bool
 write_midi2_events_as_midi1_to_lv2_forge(AAPLV2PluginContext* ctx, aap_buffer_t *buffer, int32_t frameCount,
                                          int32_t chunkStart, int32_t chunkLength) {
 
-    int32_t aapInPort = ctx->mappings.aap_midi_in_port;
-    void *src = buffer->get_buffer(buffer, aapInPort);
+    const int32_t aapInPort = ctx->mappings.aap_midi_in_port;
+    void *src = aapInPort >= 0 ? buffer->get_buffer(buffer, aapInPort) : nullptr;
 
-    if (src == nullptr) {
+    if (aapInPort >= 0 && src == nullptr) {
         aap::a_log_f(AAP_LOG_LEVEL_ERROR, AAP_LV2_TAG, "AAP input port %d is not assigned a valid buffer.", aapInPort);
         return false;
     }
 
-    volatile auto aapmb = (AAPMidiBufferHeader*) src;
+    for (auto& [port, forge] : ctx->atom_forges_in)
+        lv2_atom_forge_sequence_head(&forge, &ctx->atom_input_frames[port], ctx->urids.urid_time_frame);
+
+    const auto capacity = src ? buffer->get_buffer_size(buffer, aapInPort) : 0;
+    auto* header = static_cast<AAPMidiBufferHeader*>(src);
+    auto* umpStart = header ? reinterpret_cast<cmidi2_ump*>(header + 1) : nullptr;
+    const auto wordCount = capacity >= static_cast<int32_t>(sizeof(AAPMidiBufferHeader))
+            ? std::min<size_t>(header->length, capacity - sizeof(AAPMidiBufferHeader)) / sizeof(cmidi2_ump)
+            : 0;
     uint64_t currentJRTimestamp = 0; // unit of 1/31250 sec. (JR_TIMESTAMP_TICKS_PER_SECOND)
 
     uint8_t midi1Bytes[16];
@@ -348,25 +418,22 @@ write_midi2_events_as_midi1_to_lv2_forge(AAPLV2PluginContext* ctx, aap_buffer_t 
 
     int32_t prevGroup{-1};
     int32_t atomMidiIn{-1};
-    // I want to initialize it with nullptr, but clang analyzer in Android Studio is somehow stupid
-    // and treats as if it were always nullptr (flow analysis wise, it is always initialized to some value).
-    LV2_Atom_Forge *midiForge;
-    LV2_Atom_Sequence *midiSeq{nullptr};
-    std::map<int32_t, LV2_Atom_Forge_Frame> inputFrames{};
-    for (auto& p : ctx->midi_atom_inputs)
-        lv2_atom_forge_sequence_head(&ctx->midi_forges_in[p.first], &inputFrames[p.first], ctx->urids.urid_time_frame);
-    auto &portmap = ctx->mappings.ump_group_to_atom_in_port;
+    LV2_Atom_Forge *midiForge{nullptr};
+    auto& portmap = ctx->mappings.ump_group_to_atom_in_port;
 
-    CMIDI2_UMP_SEQUENCE_FOREACH((uint8_t*) src + sizeof(AAPMidiBufferHeader), aapmb->length, iter) {
-        auto ump = (cmidi2_ump*) iter;
+    for (size_t offset = 0; offset < wordCount;) {
+        auto* ump = umpStart + offset;
+        const auto packetWords = cmidi2_ump_get_message_size_bytes(ump) / sizeof(cmidi2_ump);
+        if (packetWords > wordCount - offset)
+            break;
+        offset += packetWords;
 
         auto targetUmpGroup = cmidi2_ump_get_group(ump);
         if (prevGroup != targetUmpGroup) {
             prevGroup = targetUmpGroup;
             atomMidiIn = portmap.find(targetUmpGroup) == portmap.end() ?
                     -1 : ctx->mappings.ump_group_to_atom_in_port[targetUmpGroup];
-            midiForge = atomMidiIn < 0 ? nullptr : &ctx->midi_forges_in[atomMidiIn];
-            midiSeq = atomMidiIn < 0 ? nullptr : ctx->midi_atom_inputs[atomMidiIn];
+            midiForge = atomMidiIn < 0 ? nullptr : &ctx->atom_forges_in[atomMidiIn];
         }
 
         auto messageType = cmidi2_ump_get_message_type(ump);
@@ -393,11 +460,17 @@ write_midi2_events_as_midi1_to_lv2_forge(AAPLV2PluginContext* ctx, aap_buffer_t 
             continue;
         frameTime -= chunkStart;
 
+        if (messageType == CMIDI2_MESSAGE_TYPE_FLEX_DATA) {
+            writeTimePosition(ctx, ump, frameTime);
+            continue;
+        }
+
         uint8_t paramGroup, paramChannel, paramKey{0}, paramExtra{0};
         uint16_t paramId;
         uint32_t paramValue;
 
-        if (readMidi2Parameter(&paramGroup, &paramChannel, &paramKey, &paramExtra, &paramId, &paramValue, ump)) {
+        if (messageType == CMIDI2_MESSAGE_TYPE_SYSEX8_MDS &&
+            readMidi2Parameter(&paramGroup, &paramChannel, &paramKey, &paramExtra, &paramId, &paramValue, ump)) {
             // Parameter changes.
             // They are used either for Atom Sequence or ControlPort.
             auto minValue = ctx->getAAPParameterProperty(paramId, AAP_PARAMETER_PROPERTY_MIN_VALUE);
@@ -436,24 +509,20 @@ write_midi2_events_as_midi1_to_lv2_forge(AAPLV2PluginContext* ctx, aap_buffer_t 
         if (midiEventSize <= 0)
             continue;
 
-        if (!midiForge)
+        if (!midiForge || !midiForge->stack)
             continue;
 
-        auto frameRef = lv2_atom_forge_frame_time(midiForge, frameTime);
-        auto atomRef = frameRef ? lv2_atom_forge_atom(midiForge, midiEventSize, ctx->urids.urid_midi_event_type) : 0;
-        auto writeRef = atomRef ? lv2_atom_forge_write(midiForge, midi1Bytes, midiEventSize) : 0;
-        if (!frameRef || !atomRef || !writeRef) {
-            aap::a_log_f(AAP_LOG_LEVEL_WARN, AAP_LV2_TAG,
-                         "Dropping MIDI event due to Atom forge overflow on LV2 port %d (size=%u, buffer=%zu)",
-                         atomMidiIn, midiEventSize, getAtomPortBufferSize(ctx, atomMidiIn));
-            break;
-        }
+        const auto eventSize = sizeof(LV2_Atom_Event) + lv2_atom_pad_size(midiEventSize);
+        if (eventSize > midiForge->size - midiForge->offset)
+            continue;
 
-        midiSeq->atom.size = midiForge->offset - sizeof(LV2_Atom);
+        lv2_atom_forge_frame_time(midiForge, frameTime);
+        lv2_atom_forge_atom(midiForge, midiEventSize, ctx->urids.urid_midi_event_type);
+        lv2_atom_forge_write(midiForge, midi1Bytes, midiEventSize);
     }
 
-    for (auto& p : ctx->midi_atom_inputs)
-        lv2_atom_forge_pop(&ctx->midi_forges_in[p.first], &inputFrames[p.first]);
+    for (auto& [port, forge] : ctx->atom_forges_in)
+        lv2_atom_forge_pop(&forge, &ctx->atom_input_frames[port]);
 
     return true;
 }
@@ -571,8 +640,8 @@ void aap_lv2_plugin_process(AndroidAudioPlugin *plugin,
         auto remainingChunks = numChunks - chunk;
         auto chunkLength = (frameCount - chunkStart + remainingChunks - 1) / remainingChunks;
         if (chunk > 0) {
-            resetMidiAtomBuffers(ctx, buffer, ctx->midi_atom_inputs, true);
-            resetMidiAtomBuffers(ctx, buffer, ctx->midi_atom_outputs, false);
+            resetEventAtomBuffers(ctx, buffer, ctx->atom_inputs, true);
+            resetEventAtomBuffers(ctx, buffer, ctx->midi_atom_outputs, false);
             resetPatchAtomBuffer(ctx, buffer, ctx->mappings.lv2_patch_in_port);
             resetPatchAtomBuffer(ctx, buffer, ctx->mappings.lv2_patch_out_port);
             connectMappedAudioPorts(ctx, buffer, chunkStart);
