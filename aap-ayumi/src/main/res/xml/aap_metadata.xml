@@ -4,8 +4,6 @@
       library="libandroidaudioplugin-lv2.so" entrypoint="GetAndroidAudioPluginFactoryLV2Bridge"
       gui:ui-view-factory="org.androidaudioplugin.ui.compose.ComposeAudioPluginViewFactory"
       xmlns:gui="urn://androidaudioplugin.org/extensions/gui">
-    <extensions bom="0.12.2">
-      <extension uri="urn://androidaudioplugin.org/extensions/offline-rendering/v1" />
-    </extensions>
+    <extensions bom="0.12.3" />
   </plugin>
 </plugins>

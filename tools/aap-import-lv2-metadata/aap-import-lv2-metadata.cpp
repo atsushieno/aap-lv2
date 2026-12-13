@@ -20,7 +20,6 @@
 #include "lv2/core/lv2.h"
 #include "lv2/atom/atom.h"
 #include "lv2/midi/midi.h"
-#include "lv2/presets/presets.h"
 
 #define RDF__A LILV_NS_RDF "type"
 
@@ -39,8 +38,7 @@ LilvNode
 	*output_port_uri_node,
 	*port_property_uri_node,
 	*toggled_uri_node,
-	*integer_uri_node,
-	*presets_uri_node;
+	*integer_uri_node;
 
 
 #define PORTCHECKER_SINGLE(_name_,_type_) inline bool _name_ (const LilvPlugin* plugin, const LilvPort* port) { return lilv_port_is_a (plugin, port, _type_); }
@@ -93,7 +91,6 @@ int main(int argc, const char **argv)
 	port_property_uri_node = lilv_new_uri (world, LV2_CORE__portProperty);
 	toggled_uri_node = lilv_new_uri (world, LV2_CORE__toggled);
 	integer_uri_node = lilv_new_uri (world, LV2_CORE__integer);
-	presets_uri_node = lilv_new_uri(world, LV2_PRESETS__Preset);
 
 	char* lv2realpath = realpath(lv2dirName, NULL);
 	fprintf(stderr, "LV2 directory: %s\n", lv2realpath);
@@ -180,20 +177,7 @@ int main(int argc, const char **argv)
 			escape_xml(plugin_lv2dir)
 			);
 
-		LilvNodes* presets = lilv_plugin_get_related(plugin, presets_uri_node);
-		fprintf(xmlFP, "    <extensions>\n");
-		fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/plugin-info/v3' />\n");
-		fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/state/v4' />\n");
-		if (lilv_nodes_size(presets) > 0) {
-			fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/presets/v4' />\n");
-		}
-		fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/parameters/v3' />\n");
-		fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/midi/v3' />\n");
-		// we put default Web UI anyways
-		fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/gui/v3' />\n");
-		fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/buses/v1' />\n");
-		fprintf(xmlFP, "      <extension uri='urn://androidaudioplugin.org/extensions/offline-rendering/v1' />\n");
-		fprintf(xmlFP, "    </extensions>\n");
+		fprintf(xmlFP, "    <extensions bom=\"0.12.3\" />\n");
 
 #if GENERATE_PARAMETERS_NODE
 		fprintf(xmlFP, "    <parameters xmlns='urn://androidaudioplugin.org/extensions/parameters'>\n");

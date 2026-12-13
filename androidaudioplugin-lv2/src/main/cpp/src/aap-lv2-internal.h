@@ -27,6 +27,9 @@
 #include <aap/ext/plugin-info.h>
 #include <aap/ext/buses.h>
 #include <aap/ext/latency.h>
+#include <aap/ext/tail.h>
+#include <aap/ext/logging.h>
+#include <aap/core/realtime.h>
 
 #include "symap.h"
 #include "zix/sem.h"
@@ -69,9 +72,8 @@ enum AAPLV2InstanceState {
 
 namespace aaplv2bridge {
 
-inline int log_vprintf(LV2_Log_Handle, LV2_URID type, const char *fmt, va_list ap) {
-    return aap::avprintf(fmt, ap);
-}
+// Forwards to the AAP logging host extension (see aap-lv2-extensions.cpp). The handle is the plugin context.
+int log_vprintf(LV2_Log_Handle handle, LV2_URID type, const char *fmt, va_list ap);
 
 inline int log_printf(LV2_Log_Handle handle, LV2_URID type, const char *fmt, ...) {
     va_list ap;
@@ -195,7 +197,10 @@ struct AAPLV2URIDs {
             urid_time_beat_unit{0},
             urid_atom_float_type{0},
             urid_patch_set{0},
-            urid_patch_property{0};
+            urid_patch_property{0},
+            urid_log_error{0},
+            urid_log_warning{0},
+            urid_log_trace{0};
 };
 
 class AAPLV2PortMappings {

@@ -18,6 +18,34 @@
 
 namespace aaplv2bridge {
 
+// LV2 Log
+
+int log_vprintf(LV2_Log_Handle handle, LV2_URID type, const char *fmt, va_list ap) {
+    auto ctx = (AAPLV2PluginContext *) handle;
+    if (!ctx)
+        return aap::a_log_vprintf(AAP_LOG_LEVEL_INFO, AAP_LV2_TAG, fmt, ap);
+    auto& urids = ctx->urids;
+    auto severity = type == urids.urid_log_error ? AAP_LOG_ERROR :
+                    type == urids.urid_log_warning ? AAP_LOG_WARN :
+                    type == urids.urid_log_trace ? AAP_LOG_VERBOSE : AAP_LOG_INFO;
+    // log:Trace is debugging output (allowed even on the realtime thread, where the logging
+    // extension is unavailable), so it stays local; other entries are reported to the host.
+    auto host = ctx->aap_host;
+    auto logging = type != urids.urid_log_trace && host && host->get_extension && !aap::RealtimeScope::isActive()
+            ? (aap_logging_host_extension_t*) host->get_extension(host, AAP_LOGGING_EXTENSION_URI) : nullptr;
+    if (!logging || !logging->log)
+        return aap::a_log_vprintf((AAP_LOG_LEVEL) severity, AAP_LV2_TAG, fmt, ap);
+
+    char message[AAP_MAX_EXTENSION_DATA_SIZE];
+    int ret = vsnprintf(message, sizeof(message), fmt, ap);
+    // LV2 log messages usually end with a newline, which log records do not need.
+    auto length = strlen(message);
+    if (length > 0 && message[length - 1] == '\n')
+        message[length - 1] = '\0';
+    logging->log(logging, host, severity, message);
+    return ret;
+}
+
 // imported from jalv_internal.h
 typedef int (*PresetSink)(Jalv*           jalv,
                           const LilvNode* node,
@@ -436,6 +464,13 @@ int32_t aap_lv2_get_latency_in_samples(aap_latency_extension_t* ext, AndroidAudi
 
 aap_latency_extension_t latency_ext{nullptr, aap_lv2_get_latency_in_samples};
 
+// LV2 has no way to tell the tail length, so we never claim that the output has ended.
+double aap_lv2_get_tail_length_in_seconds(aap_tail_extension_t* ext, AndroidAudioPlugin* plugin) {
+    return INFINITY;
+}
+
+aap_tail_extension_t tail_ext{nullptr, aap_lv2_get_tail_length_in_seconds};
+
 // Sends the latency changes that run() detected, off the audio thread.
 static void* aap_lv2_latency_notifier(void* data) {
     auto ctx = (AAPLV2PluginContext *) data;
@@ -488,6 +523,9 @@ void* aap_lv2_plugin_get_extension(AndroidAudioPlugin *plugin, const char *uri) 
     }
     if (strcmp(uri, AAP_LATENCY_EXTENSION_URI) == 0) {
         return &latency_ext;
+    }
+    if (strcmp(uri, AAP_TAIL_EXTENSION_URI) == 0) {
+        return &tail_ext;
     }
     return nullptr;
 }
@@ -571,6 +609,11 @@ AndroidAudioPlugin *aap_lv2_plugin_new(
     }
     ctx->worker.ctx = ctx;
     ctx->state_worker.ctx = ctx;
+
+    ctx->urids.urid_log_error = map_uri(ctx, LV2_LOG__Error);
+    ctx->urids.urid_log_warning = map_uri(ctx, LV2_LOG__Warning);
+    ctx->urids.urid_log_trace = map_uri(ctx, LV2_LOG__Trace);
+    ctx->features.logData.handle = ctx;
 
     ctx->features.worker_schedule_data.handle = &ctx->worker;
     ctx->features.worker_schedule_data.schedule_work = jalv_worker_schedule;
