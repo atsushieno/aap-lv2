@@ -57,7 +57,7 @@ jobs:
     - name: download aap-core build from aap-core CI
       id: aap-core-download
       if: steps.aap-core-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@main
+      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
       with:
         repository: atsushieno/aap-core
         commit: ${{ steps.aap-core.outputs.rev }}
@@ -88,7 +88,7 @@ jobs:
     - name: download aap-lv2 build from aap-lv2 CI
       id: aap-lv2-download
       if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@main
+      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
       with:
         repository: atsushieno/aap-lv2
         commit: ${{ steps.aap-lv2.outputs.rev }}
@@ -168,7 +168,7 @@ jobs:
     - name: download aap-core build from aap-core CI
       id: aap-core-download
       if: steps.aap-core-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@main
+      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
       with:
         repository: atsushieno/aap-core
         commit: ${{ steps.aap-core.outputs.rev }}
@@ -201,7 +201,7 @@ jobs:
     - name: download aap-lv2 build from aap-lv2 CI
       id: aap-lv2-download
       if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@main
+      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
       with:
         repository: atsushieno/aap-lv2
         commit: ${{ steps.aap-lv2.outputs.rev }}
