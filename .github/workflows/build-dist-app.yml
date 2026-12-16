@@ -56,8 +56,12 @@ jobs:
         key: aap-core-m2-${{ runner.os }}-${{ steps.aap-core.outputs.rev }}
     - name: download aap-core build from aap-core CI
       id: aap-core-download
-      if: steps.aap-core-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
+      # Loaded from the app's own aap-lv2 checkout: referencing it as atsushieno/aap-lv2/...@ref
+      # fails, because the runner cannot stage aap-lv2's gradle/libs.versions.toml symlink
+      # (it points into the aap-core submodule). Older aap-lv2 pins lack the action and fall
+      # back to the cache or a build.
+      if: steps.aap-core-cache.outputs.cache-hit != 'true' && hashFiles('external/aap-lv2/.github/actions/fetch-maven-publication/action.yml') != ''
+      uses: ./external/aap-lv2/.github/actions/fetch-maven-publication
       with:
         repository: atsushieno/aap-core
         commit: ${{ steps.aap-core.outputs.rev }}
@@ -87,8 +91,12 @@ jobs:
         key: aap-lv2-m2-${{ runner.os }}-${{ steps.aap-lv2.outputs.rev }}
     - name: download aap-lv2 build from aap-lv2 CI
       id: aap-lv2-download
-      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
+      # Loaded from the app's own aap-lv2 checkout: referencing it as atsushieno/aap-lv2/...@ref
+      # fails, because the runner cannot stage aap-lv2's gradle/libs.versions.toml symlink
+      # (it points into the aap-core submodule). Older aap-lv2 pins lack the action and fall
+      # back to the cache or a build.
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true' && hashFiles('external/aap-lv2/.github/actions/fetch-maven-publication/action.yml') != ''
+      uses: ./external/aap-lv2/.github/actions/fetch-maven-publication
       with:
         repository: atsushieno/aap-lv2
         commit: ${{ steps.aap-lv2.outputs.rev }}
@@ -167,8 +175,12 @@ jobs:
         key: aap-core-m2-${{ runner.os }}-${{ steps.aap-core.outputs.rev }}
     - name: download aap-core build from aap-core CI
       id: aap-core-download
-      if: steps.aap-core-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
+      # Loaded from the app's own aap-lv2 checkout: referencing it as atsushieno/aap-lv2/...@ref
+      # fails, because the runner cannot stage aap-lv2's gradle/libs.versions.toml symlink
+      # (it points into the aap-core submodule). Older aap-lv2 pins lack the action and fall
+      # back to the cache or a build.
+      if: steps.aap-core-cache.outputs.cache-hit != 'true' && hashFiles('external/aap-lv2/.github/actions/fetch-maven-publication/action.yml') != ''
+      uses: ./external/aap-lv2/.github/actions/fetch-maven-publication
       with:
         repository: atsushieno/aap-core
         commit: ${{ steps.aap-core.outputs.rev }}
@@ -200,8 +212,12 @@ jobs:
         key: aap-lv2-m2-${{ runner.os }}-${{ steps.aap-lv2.outputs.rev }}
     - name: download aap-lv2 build from aap-lv2 CI
       id: aap-lv2-download
-      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
-      uses: atsushieno/aap-lv2/.github/actions/fetch-maven-publication@ci-download-aap-core
+      # Loaded from the app's own aap-lv2 checkout: referencing it as atsushieno/aap-lv2/...@ref
+      # fails, because the runner cannot stage aap-lv2's gradle/libs.versions.toml symlink
+      # (it points into the aap-core submodule). Older aap-lv2 pins lack the action and fall
+      # back to the cache or a build.
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true' && hashFiles('external/aap-lv2/.github/actions/fetch-maven-publication/action.yml') != ''
+      uses: ./external/aap-lv2/.github/actions/fetch-maven-publication
       with:
         repository: atsushieno/aap-lv2
         commit: ${{ steps.aap-lv2.outputs.rev }}
