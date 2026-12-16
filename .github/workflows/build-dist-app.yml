@@ -68,15 +68,36 @@ jobs:
       run: |
         mkdir -p build
         echo "aap-core: ${{ steps.aap-core.outputs.rev }} (cache: ${{ steps.aap-core-cache.outputs.cache-hit == 'true' && 'hit' || 'miss' }})" | tee build/aap-core-revision.txt >> "$GITHUB_STEP_SUMMARY"
+    - name: resolve aap-lv2 revision
+      id: aap-lv2
+      run: echo "rev=$(git rev-parse HEAD:external/aap-lv2)" >> "$GITHUB_OUTPUT"
+    - name: restore aap-lv2 Maven Local cache
+      id: aap-lv2-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin/androidaudioplugin-lv2
+        key: aap-lv2-m2-${{ runner.os }}-${{ steps.aap-lv2.outputs.rev }}
     - name: build aap-lv2 metadata importer
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
       run: |
         cmake -E rm -rf tools/aap-import-lv2-metadata/build
         cmake -S tools/aap-import-lv2-metadata -B tools/aap-import-lv2-metadata/build -G Ninja -DCMAKE_BUILD_TYPE=Debug
         cmake --build tools/aap-import-lv2-metadata/build
       working-directory: external/aap-lv2
     - name: build aap-lv2 library
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
       run: ./gradlew :androidaudioplugin-lv2:build :androidaudioplugin-lv2:publishToMavenLocal
       working-directory: external/aap-lv2
+    - name: save aap-lv2 Maven Local cache
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin/androidaudioplugin-lv2
+        key: aap-lv2-m2-${{ runner.os }}-${{ steps.aap-lv2.outputs.rev }}
+    - name: record aap-lv2 revision
+      run: |
+        mkdir -p build
+        echo "aap-lv2: ${{ steps.aap-lv2.outputs.rev }} (cache: ${{ steps.aap-lv2-cache.outputs.cache-hit == 'true' && 'hit' || 'miss' }})" | tee build/aap-lv2-revision.txt >> "$GITHUB_STEP_SUMMARY"
     - name: build soundpack libraries
       if: hashFiles('external/soundpack-provider-for-android/settings.gradle.kts') != ''
       run: ./gradlew publishToMavenLocal
@@ -144,17 +165,38 @@ jobs:
       run: |
         mkdir -p build
         echo "aap-core: ${{ steps.aap-core.outputs.rev }} (cache: ${{ steps.aap-core-cache.outputs.cache-hit == 'true' && 'hit' || 'miss' }})" | tee build/aap-core-revision.txt >> "$GITHUB_STEP_SUMMARY"
+    - name: resolve aap-lv2 revision
+      id: aap-lv2
+      run: echo "rev=$(git rev-parse HEAD:external/aap-lv2)" >> "$GITHUB_OUTPUT"
+    - name: restore aap-lv2 Maven Local cache
+      id: aap-lv2-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin/androidaudioplugin-lv2
+        key: aap-lv2-m2-${{ runner.os }}-${{ steps.aap-lv2.outputs.rev }}
     - name: build aap-lv2 metadata importer
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
       run: |
         cmake -E rm -rf tools/aap-import-lv2-metadata/build
         cmake -S tools/aap-import-lv2-metadata -B tools/aap-import-lv2-metadata/build -G Ninja -DCMAKE_BUILD_TYPE=Debug
         cmake --build tools/aap-import-lv2-metadata/build
       working-directory: external/aap-lv2
     - name: build aap-lv2 library
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
       run: ./gradlew :androidaudioplugin-lv2:build :androidaudioplugin-lv2:publishToMavenLocal
       working-directory: external/aap-lv2
       env:
         ANDROID_SDK_ROOT: /Users/runner/Library/Android/sdk
+    - name: save aap-lv2 Maven Local cache
+      if: steps.aap-lv2-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin/androidaudioplugin-lv2
+        key: aap-lv2-m2-${{ runner.os }}-${{ steps.aap-lv2.outputs.rev }}
+    - name: record aap-lv2 revision
+      run: |
+        mkdir -p build
+        echo "aap-lv2: ${{ steps.aap-lv2.outputs.rev }} (cache: ${{ steps.aap-lv2-cache.outputs.cache-hit == 'true' && 'hit' || 'miss' }})" | tee build/aap-lv2-revision.txt >> "$GITHUB_STEP_SUMMARY"
     - name: build soundpack libraries
       if: hashFiles('external/soundpack-provider-for-android/settings.gradle.kts') != ''
       run: ./gradlew publishToMavenLocal
@@ -188,8 +230,9 @@ jobs:
           ./app/build/outputs/apk/debug/*.apk
           ${{ steps.sign_app.outputs.signedFile }}
           ./build/aap-core-revision.txt
+          ./build/aap-lv2-revision.txt
     - name: Create Release
       uses: ncipollo/release-action@v1.21.0
       if: success() && startsWith(github.ref, 'refs/tags/')
       with:
-        artifacts: ./app/build/outputs/apk/debug/*.apk,${{ steps.sign_app.outputs.signedFile }},./build/aap-core-revision.txt
+        artifacts: ./app/build/outputs/apk/debug/*.apk,${{ steps.sign_app.outputs.signedFile }},./build/aap-core-revision.txt,./build/aap-lv2-revision.txt
