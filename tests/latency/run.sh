@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the actual bridge and lilv natively, and runs them against real LV2 plugin binaries.
-# AAP_CORE_DIR selects aap-core (default: the external/aap-core submodule).
+# AAP_CORE_DIR selects aap-core (default: external/aap-core, see tools/sync-aap-core.sh).
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH= cd -- "$here/../.." && pwd)

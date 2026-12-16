@@ -10,3 +10,5 @@ build
 *.so
 *.lv2
 aap_metadata.xml
+/external/aap-core/
+/external/aap-core.resolved-rev

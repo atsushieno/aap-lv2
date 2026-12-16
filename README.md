@@ -12,9 +12,18 @@ aap-lv2 contains the base library AAR to be referenced by each plugin port (`and
 
 There are normative GitHub Actions workflows under `.github/workflows/`, including dependencies.
 
+aap-core is not a submodule. It is resolved from Maven Local, built from a source tree at `external/aap-core` (gitignored). `tools/sync-aap-core.sh` prepares that tree:
+
+- If `external/aap-core` does not exist, it clones aap-core at its upstream `main` HEAD, or at the revision in `aap-core.ref` if that file exists.
+- If `external/aap-core` exists and there is no `aap-core.ref`, it leaves it untouched. Local aap-core changes are never overwritten; whatever you publish to Maven Local is what gets used.
+- If `aap-core.ref` exists (an optional file at the repository root holding a commit hash or tag, normally absent), it syncs `external/aap-core` to that revision. It refuses to do so when there are uncommitted changes or commits that would become unreachable, unless `--force` is given.
+
+Either way it records the resolved revision in `external/aap-core.resolved-rev` as `<commit> <source: main|aap-core.ref|local> [dirty]`. CI runs it on every build, writes the revision to the job summary and to `build/aap-core-revision.txt` in the uploaded artifacts, and reuses a cached Maven Local build of aap-core only when the commit matches exactly.
+
 For local desktop development, build aap-core into Maven Local first, then build this repo:
 
 ```
+$ tools/sync-aap-core.sh
 $ cd external/aap-core
 $ ./gradlew publishToMavenLocal
 $ cd ../..
