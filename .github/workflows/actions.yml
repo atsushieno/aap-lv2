@@ -38,9 +38,29 @@ jobs:
     - name: apt install
       run: |
         echo y | sudo apt-get install doxygen libgrpc++-dev libgrpc-dev libprotobuf-dev protobuf-compiler protobuf-compiler-grpc graphviz cmake ninja-build liblilv-dev
+    - name: resolve aap-core revision
+      id: aap-core
+      run: echo "rev=$(git rev-parse HEAD:external/aap-core)" >> "$GITHUB_OUTPUT"
+    - name: restore aap-core Maven Local cache
+      id: aap-core-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin
+        key: aap-core-m2-${{ runner.os }}-${{ steps.aap-core.outputs.rev }}
     - name: build aap-core
+      if: steps.aap-core-cache.outputs.cache-hit != 'true'
       run: ./gradlew publishToMavenLocal
       working-directory: external/aap-core
+    - name: save aap-core Maven Local cache
+      if: steps.aap-core-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin
+        key: aap-core-m2-${{ runner.os }}-${{ steps.aap-core.outputs.rev }}
+    - name: record aap-core revision
+      run: |
+        mkdir -p build
+        echo "aap-core: ${{ steps.aap-core.outputs.rev }} (cache: ${{ steps.aap-core-cache.outputs.cache-hit == 'true' && 'hit' || 'miss' }})" | tee build/aap-core-revision.txt >> "$GITHUB_STEP_SUMMARY"
     - name: build LV2 metadata importer
       run: |
         cmake -E rm -rf tools/aap-import-lv2-metadata/build
@@ -57,6 +77,7 @@ jobs:
           ./*/build/outputs/aar/*.aar
           ./aap-ayumi/build/outputs/apk/debug/*.apk
           ./aap-ayumi/build/outputs/bundle/release/*.aab
+          ./build/aap-core-revision.txt
 
   osx-build:
     name: build on osx
@@ -88,11 +109,31 @@ jobs:
     - name: install deps
       run: |
         brew install doxygen ninja graphviz lilv grpc
+    - name: resolve aap-core revision
+      id: aap-core
+      run: echo "rev=$(git rev-parse HEAD:external/aap-core)" >> "$GITHUB_OUTPUT"
+    - name: restore aap-core Maven Local cache
+      id: aap-core-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin
+        key: aap-core-m2-${{ runner.os }}-${{ steps.aap-core.outputs.rev }}
     - name: build aap-core
+      if: steps.aap-core-cache.outputs.cache-hit != 'true'
       run: ./gradlew publishToMavenLocal
       working-directory: external/aap-core
       env:
         ANDROID_SDK_ROOT: /Users/runner/Library/Android/sdk
+    - name: save aap-core Maven Local cache
+      if: steps.aap-core-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/repository/org/androidaudioplugin
+        key: aap-core-m2-${{ runner.os }}-${{ steps.aap-core.outputs.rev }}
+    - name: record aap-core revision
+      run: |
+        mkdir -p build
+        echo "aap-core: ${{ steps.aap-core.outputs.rev }} (cache: ${{ steps.aap-core-cache.outputs.cache-hit == 'true' && 'hit' || 'miss' }})" | tee build/aap-core-revision.txt >> "$GITHUB_STEP_SUMMARY"
     - name: build LV2 metadata importer
       run: |
         cmake -E rm -rf tools/aap-import-lv2-metadata/build
