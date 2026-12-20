@@ -434,6 +434,7 @@ aap_bus_info_t aap_lv2_get_bus(aap_buses_extension_t* ext, AndroidAudioPlugin* p
     info.direction = direction;
     info.role = index == 0 ? AAP_BUS_ROLE_MAIN : AAP_BUS_ROLE_AUX;
     strncpy(info.name, bus.name.c_str(), AAP_MAX_BUS_NAME_CHARS - 1);
+    strncpy(info.layout, bus.layout.c_str(), AAP_MAX_BUS_LAYOUT_CHARS - 1);
     info.channel_count = (int32_t) bus.lv2_ports.size();
     // the layout is left empty; the framework fills the default one for the channel count.
     info.enabled = true;

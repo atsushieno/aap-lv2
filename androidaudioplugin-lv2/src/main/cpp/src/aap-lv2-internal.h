@@ -217,12 +217,61 @@ public:
     int32_t lv2_patch_out_port{-1};
 };
 
+struct AAPLV2ChannelLayout {
+    std::string tag;
+    std::vector<size_t> channel_order;
+};
+
+inline AAPLV2ChannelLayout resolveChannelLayout(const std::vector<std::string>& portDesignations) {
+    static const std::vector<std::pair<std::string, std::vector<std::string>>> aapLayouts{
+        {"mono", {LV2_PORT_GROUPS__center}},
+        {"stereo", {LV2_PORT_GROUPS__left, LV2_PORT_GROUPS__right}},
+        {"lcr", {LV2_PORT_GROUPS__left, LV2_PORT_GROUPS__right, LV2_PORT_GROUPS__center}},
+        {"quad", {LV2_PORT_GROUPS__left, LV2_PORT_GROUPS__right,
+                  LV2_PORT_GROUPS__rearLeft, LV2_PORT_GROUPS__rearRight}},
+        {"quad", {LV2_PORT_GROUPS__left, LV2_PORT_GROUPS__right,
+                  LV2_PORT_GROUPS__sideLeft, LV2_PORT_GROUPS__sideRight}},
+        {"5.1", {LV2_PORT_GROUPS__left, LV2_PORT_GROUPS__right,
+                 LV2_PORT_GROUPS__center, LV2_PORT_GROUPS__lowFrequencyEffects,
+                 LV2_PORT_GROUPS__rearLeft, LV2_PORT_GROUPS__rearRight}},
+        {"5.1", {LV2_PORT_GROUPS__left, LV2_PORT_GROUPS__right,
+                 LV2_PORT_GROUPS__center, LV2_PORT_GROUPS__lowFrequencyEffects,
+                 LV2_PORT_GROUPS__sideLeft, LV2_PORT_GROUPS__sideRight}},
+        {"7.1", {LV2_PORT_GROUPS__left, LV2_PORT_GROUPS__right,
+                 LV2_PORT_GROUPS__center, LV2_PORT_GROUPS__lowFrequencyEffects,
+                 LV2_PORT_GROUPS__rearLeft, LV2_PORT_GROUPS__rearRight,
+                 LV2_PORT_GROUPS__sideLeft, LV2_PORT_GROUPS__sideRight}},
+    };
+
+    for (auto& [tag, aapChannels] : aapLayouts) {
+        if (aapChannels.size() != portDesignations.size() ||
+            !std::is_permutation(aapChannels.begin(), aapChannels.end(), portDesignations.begin()))
+            continue;
+        AAPLV2ChannelLayout ret{tag, {}};
+        for (auto& channel : aapChannels)
+            ret.channel_order.emplace_back(
+                    std::find(portDesignations.begin(), portDesignations.end(), channel) - portDesignations.begin());
+        return ret;
+    }
+
+    AAPLV2ChannelLayout portOrder{};
+    for (size_t i = 0; i < portDesignations.size(); i++)
+        portOrder.channel_order.emplace_back(i);
+    const bool areAllDesignated = std::all_of(portDesignations.begin(), portDesignations.end(), [](auto& designation) {
+        return designation.rfind(LV2_PORT_GROUPS_PREFIX, 0) == 0;
+    });
+    if (areAllDesignated && portDesignations.size() > 1)
+        portOrder.tag = "discrete(" + std::to_string(portDesignations.size()) + ")";
+    return portOrder;
+}
+
 // An AAP audio bus made of LV2 audio ports (see AAPLV2PluginContext::buildAudioBuses()).
 struct AAPLV2AudioBus {
     uint32_t id;
     std::string name;
     // LV2 port indices, in channel order.
     std::vector<uint32_t> lv2_ports;
+    std::string layout;
 };
 
 struct AAPPresetAndLv2Binary {
@@ -359,6 +408,7 @@ public:
         auto groupNode = lilv_new_uri(world, LV2_PORT_GROUPS__group);
         auto sideChainOfNode = lilv_new_uri(world, LV2_PORT_GROUPS__sideChainOf);
         auto nameNode = lilv_new_uri(world, LV2_CORE__name);
+        auto designationNode = lilv_new_uri(world, LV2_CORE__designation);
         for (int d = 0; d < 2; d++) {
             auto directionNode = d == 0 ? statics->input_port_uri_node : statics->output_port_uri_node;
             // group URI ("" for ungrouped ports) and its ports, in the order of first appearance
@@ -418,12 +468,23 @@ public:
                 if (name.empty())
                     name = k == 0 ? (d == 0 ? "Audio In" : "Audio Out") :
                            sideChain ? "Sidechain" : (d == 0 ? "Aux In " : "Aux Out ") + std::to_string(k);
-                audio_buses[d].emplace_back(AAPLV2AudioBus{(uint32_t) (d * 0x100 + k), name, group.second});
+                std::vector<std::string> designations{};
+                for (auto index : group.second) {
+                    auto designation = lilv_port_get(plugin, lilv_plugin_get_port_by_index(plugin, index), designationNode);
+                    designations.emplace_back(designation && lilv_node_is_uri(designation) ? lilv_node_as_uri(designation) : "");
+                    lilv_node_free(designation);
+                }
+                auto layout = resolveChannelLayout(designations);
+                std::vector<uint32_t> channelPorts{};
+                for (auto i : layout.channel_order)
+                    channelPorts.emplace_back(group.second[i]);
+                audio_buses[d].emplace_back(AAPLV2AudioBus{(uint32_t) (d * 0x100 + k), name, channelPorts, layout.tag});
             }
         }
         lilv_node_free(groupNode);
         lilv_node_free(sideChainOfNode);
         lilv_node_free(nameNode);
+        lilv_node_free(designationNode);
     }
 
     // a ControlPort points to single float value, which can be stored in an array.
