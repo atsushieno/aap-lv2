@@ -177,7 +177,7 @@ int main(int argc, const char **argv)
 			escape_xml(plugin_lv2dir)
 			);
 
-		fprintf(xmlFP, "    <extensions bom=\"0.12.3\" />\n");
+		fprintf(xmlFP, "    <extensions bom=\"0.13.0\" />\n");
 
 #if GENERATE_PARAMETERS_NODE
 		fprintf(xmlFP, "    <parameters xmlns='urn://androidaudioplugin.org/extensions/parameters'>\n");

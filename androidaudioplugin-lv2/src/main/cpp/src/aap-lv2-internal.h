@@ -306,6 +306,9 @@ public:
         }
         if (latencyPort && IS_CONTROL_PORT(plugin, latencyPort) && IS_OUTPUT_PORT(plugin, latencyPort))
             latency_port = (int32_t) lilv_port_get_index(plugin, latencyPort);
+        auto isLiveNode = lilv_new_uri(world, LV2_CORE__isLive);
+        realtime_processing_required = lilv_plugin_has_feature(plugin, isLiveNode);
+        lilv_node_free(isLiveNode);
         buildParameterList();
         buildAudioBuses();
     }
@@ -336,6 +339,7 @@ public:
     int32_t free_wheeling_port{-1};
     // Offline, worker requests run inside run(), so that the results land on a repeatable block.
     bool offline_mode{false};
+    bool realtime_processing_required{false};
     // Requests the worker thread has not finished. An offline block waits for them first.
     std::atomic<int32_t> worker_requests_pending{0};
 

@@ -450,6 +450,8 @@ aap_buses_extension_t buses_ext{nullptr,
 aap_offline_rendering_result_t aap_lv2_set_offline_mode(aap_offline_rendering_extension_t* ext, AndroidAudioPlugin* plugin,
                                                         aap_offline_rendering_mode_t mode) {
     auto ctx = (AAPLV2PluginContext *) plugin->plugin_specific;
+    if (mode == AAP_OFFLINE_RENDERING_MODE_OFFLINE && ctx->realtime_processing_required)
+        return AAP_OFFLINE_RENDERING_RESULT_GENERIC_FAILURE;
     ctx->offline_mode = mode == AAP_OFFLINE_RENDERING_MODE_OFFLINE;
     // Before the first prepare() there is no port value yet; it is assigned at allocation.
     if (ctx->free_wheeling_port >= 0 && ctx->control_buffer_pointers)
@@ -457,7 +459,13 @@ aap_offline_rendering_result_t aap_lv2_set_offline_mode(aap_offline_rendering_ex
     return AAP_OFFLINE_RENDERING_RESULT_OK;
 }
 
-aap_offline_rendering_extension_t offline_rendering_ext{nullptr, aap_lv2_set_offline_mode};
+bool aap_lv2_is_realtime_processing_required(aap_offline_rendering_extension_t* ext, AndroidAudioPlugin* plugin) {
+    return ((AAPLV2PluginContext *) plugin->plugin_specific)->realtime_processing_required;
+}
+
+aap_offline_rendering_extension_t offline_rendering_ext{nullptr,
+                                                        aap_lv2_set_offline_mode,
+                                                        aap_lv2_is_realtime_processing_required};
 
 int32_t aap_lv2_get_latency_in_samples(aap_latency_extension_t* ext, AndroidAudioPlugin* plugin) {
     return ((AAPLV2PluginContext *) plugin->plugin_specific)->getLatencyInSamples();
