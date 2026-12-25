@@ -10,7 +10,8 @@
         android:supportsRtl="true">
         <activity android:name="org.androidaudioplugin.ui.compose.app.PluginManagerActivity"
             tools:ignore="Instantiatable"
-            android:exported="true">
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
